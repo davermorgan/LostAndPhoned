@@ -19,6 +19,12 @@ Works for one person or several. Android 5 and later. The data stays in your own
 
 There are no accounts or passwords. A phone joins with a one-time code, and gets its own key that you can cancel from another phone.
 
+## The one big rule
+
+**Don't track people without their knowledge.** This is for your own vehicles, and everyone who drives one should know it's tracked. Secretly tracking someone can be a crime. It also makes you a creep, and you will burn in hell.
+
+The app won't help you hide it: a phone that's tracking always shows a notification saying so.
+
 ## Set up
 
 Do this once, on a computer.
@@ -104,7 +110,6 @@ To run the tests: `cd server && npm ci && npm test`, and `./gradlew testDebugUni
 - **Heat**: a dashboard in summer can kill a phone battery. Keep the phone out of direct sun and use a good charger.
 - **Vehicle battery**: always-on power draws a little all the time. Use a hardwire kit with a low-voltage cut-off if the vehicle stands for long periods.
 - **Spare phone**: use a screen lock, and don't leave your main Google account on it. Whoever takes the vehicle may find it.
-- **Other drivers**: tell anyone who uses a vehicle that it's tracked.
 - **Maps** come from OpenStreetMap's public servers, which are fine for personal use but not for a widely shared app. Switch to a paid or self-hosted map source before publishing.
 
 ## Licence
