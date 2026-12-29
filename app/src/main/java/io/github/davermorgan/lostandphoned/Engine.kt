@@ -37,7 +37,6 @@ data class Rules(
     val speedLimitMph: Int = 0,
     val lowBattery: Int = 20,
     val powerAlert: Boolean = true,
-    val keepDays: Int = 60,
 ) {
     fun guardedAt(minuteOfDay: Int): Boolean {
         if (guard) return true
@@ -125,7 +124,7 @@ class Engine(private val minuteOfDay: (Long) -> Int) {
                 moveEvidence = 0
                 still(f)
                 if (rules.guardedAt(minuteOfDay(f.t))) {
-                    out += Alert("move", "Your vehicle is moving", f.t, f.lat, f.lng)
+                    out += Alert("move", "Moving while guard is on", f.t, f.lat, f.lng)
                 }
             }
         } else {

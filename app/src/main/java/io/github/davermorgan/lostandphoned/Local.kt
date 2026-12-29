@@ -11,53 +11,41 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
-
-/** Which job this phone does. */
-object Role {
-    const val NONE = ""
-    const val TRACKER = "tracker"
-    const val VIEWER = "viewer"
-
-    fun get(c: Context): String = prefs(c).getString("role", NONE)!!
-    fun set(c: Context, role: String) = prefs(c).edit().putString("role", role).apply()
-    fun trackingOn(c: Context) = prefs(c).getBoolean("tracking", false)
-    fun setTracking(c: Context, on: Boolean) = prefs(c).edit().putBoolean("tracking", on).apply()
-
-    private fun prefs(c: Context) = c.getSharedPreferences("app", Context.MODE_PRIVATE)
-}
 
 /** Readings waiting to be sent, kept on disk so a dead spot or reboot loses nothing. */
 class Outbox(c: Context) : SQLiteOpenHelper(c, "outbox.db", null, 1) {
-    class Batch(val lastId: Long, val values: JSONObject)
+    class Batch(val lastId: Long, val points: JSONArray, val alerts: JSONArray)
 
     override fun onCreate(db: SQLiteDatabase) =
-        db.execSQL("CREATE TABLE q (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL, json TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE q (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, json TEXT NOT NULL)")
 
     override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {}
 
-    fun add(path: String, json: JSONObject) {
+    fun add(kind: String, json: JSONObject) {
         val db = writableDatabase
         val id = db.insert("q", null, ContentValues().apply {
-            put("path", path)
+            put("kind", kind)
             put("json", json.toString())
         })
         // About three weeks of driving for an hour a day. Alerts are never dropped.
-        if (id % 500 == 0L) db.delete("q", "id < ? AND path LIKE 'points/%'", arrayOf((id - 50_000).toString()))
+        if (id % 500 == 0L) db.delete("q", "id < ? AND kind = 'points'", arrayOf((id - 50_000).toString()))
     }
 
     fun size(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM q", null).use { it.moveToFirst(); it.getInt(0) }
 
     fun next(limit: Int = 200): Batch? {
-        val values = JSONObject()
+        val points = JSONArray()
+        val alerts = JSONArray()
         var last = -1L
-        readableDatabase.rawQuery("SELECT id, path, json FROM q ORDER BY id LIMIT $limit", null).use {
+        readableDatabase.rawQuery("SELECT id, kind, json FROM q ORDER BY id LIMIT $limit", null).use {
             while (it.moveToNext()) {
                 last = it.getLong(0)
-                values.put(it.getString(1), JSONObject(it.getString(2)))
+                (if (it.getString(1) == "alerts") alerts else points).put(JSONObject(it.getString(2)))
             }
         }
-        return if (last < 0) null else Batch(last, values)
+        return if (last < 0) null else Batch(last, points, alerts)
     }
 
     fun done(b: Batch) {

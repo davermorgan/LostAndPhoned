@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; connect-src https:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; connect-src https: wss:">
 <title>Lost &amp; Phoned</title>
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="app.css">
@@ -11,6 +11,7 @@
 <body>
 <div id="map" aria-label="Map"></div>
 <div id="aim" hidden aria-hidden="true"></div>
+<div id="pick" hidden role="group" aria-label="Vehicle"></div>
 <div id="banner" role="status" hidden></div>
 
 <section id="p-map" class="tag">
@@ -52,23 +53,51 @@
   <div id="alerts" class="list"></div>
 </section>
 
-<section id="p-settings" class="sheet tall" hidden>
-  <div class="head"><h2>Settings</h2></div>
-  <div class="list form">
+<section id="p-garage" class="sheet tall" hidden>
+  <div id="garageMain" class="list form">
+    <h2 id="gName"></h2>
     <button id="bg" class="main" hidden>Let alerts arrive in the background</button>
+    <h3>Vehicles</h3>
+    <div id="vehicles"></div>
+    <form id="addVehicle" class="add"><input id="vNew" maxlength="30" aria-label="New vehicle name" placeholder="Motorhome" autocomplete="off"><button class="main">Add vehicle</button></form>
+    <h3>People</h3>
+    <div id="people"></div>
+    <button id="invite" class="main">Invite someone, or another phone of yours</button>
+    <h3>This garage</h3>
+    <p id="ownerNote" class="small"></p>
+    <button id="newRecovery">Make a new recovery code</button>
+    <button id="leave" class="danger"></button>
+  </div>
+
+  <div id="codeCard" class="list form" hidden>
+    <h2 id="cTitle"></h2>
+    <p id="cHow"></p>
+    <div class="code" id="cCode"></div>
+    <p class="small" id="cDies"></p>
+    <button id="cShare" class="main">Share code</button>
+    <button id="cDone">Done</button>
+  </div>
+
+  <form id="vehicleEdit" class="list form" hidden novalidate>
+    <h2 id="eTitle"></h2>
+    <label>Name<input id="eName" maxlength="30" autocomplete="off"></label>
+    <h3>For everyone</h3>
     <label class="check"><input id="sAuto" type="checkbox">Turn guard on every day between</label>
     <div class="pair"><input id="sFrom" type="time" aria-label="Guard from"><span>and</span><input id="sTo" type="time" aria-label="Guard until"></div>
-    <label>Speed alert (mph)<input id="sSpeed" type="number" inputmode="numeric" min="0" max="200"></label>
-    <p class="small">0 turns it off.</p>
-    <label>Low battery alert (%)<input id="sBatt" type="number" inputmode="numeric" min="0" max="90"></label>
-    <label class="check"><input id="sPower" type="checkbox">Alert me if the tracker loses power</label>
-    <label>Alert if nothing is heard for (minutes)<input id="sOff" type="number" inputmode="numeric" min="0" max="1440"></label>
-    <p class="small">0 turns it off. The tracker checks in every 5 minutes when parked.</p>
-    <label>Keep trips for (days)<input id="sKeep" type="number" inputmode="numeric" min="1" max="730"></label>
-    <button id="save" class="main">Save settings</button>
-    <p class="small" id="who"></p>
-    <div class="row"><button id="role">Change phone's job</button><button id="out">Sign out</button></div>
-  </div>
+    <label>Speed alert (mph), 0 for off<input id="sSpeed" type="number" inputmode="numeric" min="0" max="200"></label>
+    <label>Low battery alert (%), 0 for off<input id="sBatt" type="number" inputmode="numeric" min="0" max="90"></label>
+    <label class="check"><input id="sPower" type="checkbox">Raise an alert if the tracker loses power</label>
+    <label>Alert after nothing is heard for (minutes), 0 for off<input id="sQuiet" type="number" inputmode="numeric" min="0" max="1440"></label>
+    <label>Keep trips and alerts for (days)<input id="sKeep" type="number" inputmode="numeric" min="1" max="730"></label>
+    <h3>Just for me: notify me when</h3>
+    <div id="notify"></div>
+    <button class="main" type="submit">Save</button>
+    <h3>Spare phone</h3>
+    <p id="ePhone" class="small"></p>
+    <div class="row"><button type="button" id="ePair"></button><button type="button" id="eUnpair">Unpair</button></div>
+    <button type="button" id="eDelete" class="danger">Remove this vehicle and its trips</button>
+    <button type="button" id="eBack">Back</button>
+  </form>
 </section>
 
 <nav>
@@ -76,7 +105,7 @@
   <button data-p="trips">Trips</button>
   <button data-p="zones">Zones</button>
   <button data-p="alerts">Alerts</button>
-  <button data-p="settings">Settings</button>
+  <button data-p="garage">Garage</button>
 </nav>
 <script src="leaflet.js"></script>
 <script src="app.js"></script>

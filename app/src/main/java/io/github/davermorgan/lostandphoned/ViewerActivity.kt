@@ -16,7 +16,7 @@ import android.webkit.WebViewClient
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
-/** The map, trips, zones and alerts on your own phone. The screens are in assets/viewer. */
+/** The map, trips, zones and alerts on a main phone. The screens are in assets/viewer. */
 class ViewerActivity : Activity() {
 
     companion object {
@@ -125,18 +125,13 @@ class ViewerActivity : Activity() {
     private inner class Bridge {
         @JavascriptInterface
         fun info(): String {
-            val c = Cloud.get(this@ViewerActivity)
-            return JSONObject().put("db", c.db).put("uid", c.uid).put("email", c.email)
+            val api = Api.get(this@ViewerActivity)
+            return JSONObject().put("server", api.server).put("token", api.token)
                 .put("battery", ignoringBattery(this@ViewerActivity)).toString()
         }
 
-        /** Returns "" when a sign-in token can't be fetched, for example with no signal. */
         @JavascriptInterface
-        fun token(force: Boolean): String = try {
-            Cloud.get(this@ViewerActivity).token(force)
-        } catch (e: Exception) {
-            ""
-        }
+        fun share(text: String) = runOnUiThread { shareText(this@ViewerActivity, text) }
 
         @JavascriptInterface
         fun directions(lat: Double, lng: Double) = runOnUiThread {
@@ -146,18 +141,21 @@ class ViewerActivity : Activity() {
         @JavascriptInterface
         fun allowBackground() = runOnUiThread { askBattery(this@ViewerActivity) }
 
+        /** Shows a new recovery code on its own screen until it has been saved. */
         @JavascriptInterface
-        fun signOut() = runOnUiThread { leave(true) }
+        fun recovery(code: String) = runOnUiThread {
+            Api.get(this@ViewerActivity).recovery = code
+            startActivity(Intent(this@ViewerActivity, MainActivity::class.java))
+            finish()
+        }
 
         @JavascriptInterface
-        fun changeRole() = runOnUiThread { leave(false) }
+        fun leave() = runOnUiThread { left() }
     }
 
-    private fun leave(signOut: Boolean) {
+    private fun left() {
         stopService(Intent(this, AlertService::class.java))
-        Role.set(this, Role.NONE)
-        getSharedPreferences("alerts", MODE_PRIVATE).edit().clear().apply()
-        if (signOut) Cloud.get(this).signOut()
+        Api.get(this).leave()
         startActivity(Intent(this, MainActivity::class.java))
         finish()
     }

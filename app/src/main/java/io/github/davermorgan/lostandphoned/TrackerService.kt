@@ -22,16 +22,12 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
-/** Runs on the phone in the vehicle. Reads GPS, decides on alerts, and sends everything to Firebase. */
+/** Runs on the phone in the vehicle. Reads GPS, decides on alerts, and sends everything to the garage. */
 class TrackerService : Service(), LocationListener {
 
     companion object {
@@ -42,8 +38,8 @@ class TrackerService : Service(), LocationListener {
         /** Checking more often catches the start of a trip sooner, but costs battery. */
         private const val PARKED_PLUGGED_MS = 20_000L
         private const val PARKED_BATTERY_MS = 60_000L
-        private const val HEARTBEAT_MS = 5 * 60_000L
-        private const val RULES_MS = 60_000L
+        /** Each check-in also brings back the latest zones, guard and limits. */
+        private const val CHECK_IN_MS = 60_000L
 
         /** Read by the tracker screen. */
         @Volatile var status = "Starting"
@@ -55,7 +51,7 @@ class TrackerService : Service(), LocationListener {
 
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
-    private lateinit var cloud: Cloud
+    private lateinit var api: Api
     private lateinit var outbox: Outbox
     private lateinit var locations: LocationManager
     private var wake: PowerManager.WakeLock? = null
@@ -70,8 +66,8 @@ class TrackerService : Service(), LocationListener {
 
     @Volatile private var rules = Rules()
     @Volatile private var last: Fix? = null
-    @Volatile private var lastRules = 0L
-    @Volatile private var lastPrune = 0L
+    @Volatile private var lastCheckIn = 0L
+    @Volatile private var unpaired = false
     private var lastStored: Fix? = null
     private var interval = 0L
     private var battery = -1
@@ -96,7 +92,7 @@ class TrackerService : Service(), LocationListener {
             return
         }
         running = true
-        cloud = Cloud.get(this)
+        api = Api.get(this)
         outbox = Outbox(this)
         locations = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val p = getSharedPreferences("tracker", MODE_PRIVATE)
@@ -197,7 +193,7 @@ class TrackerService : Service(), LocationListener {
             val s = lastStored
             if (changed || s == null || distanceM(s.lat, s.lng, fix.lat, fix.lng) > 12) {
                 lastStored = fix
-                outbox.add("points/${day(fix.t)}/${fix.t}", JSONObject()
+                outbox.add("points", JSONObject().put("t", fix.t)
                     .put("a", round(fix.lat, 1e6)).put("o", round(fix.lng, 1e6))
                     .put("s", round(maxOf(0f, fix.speed).toDouble(), 10.0)))
             }
@@ -232,7 +228,7 @@ class TrackerService : Service(), LocationListener {
     private fun queueAlert(a: Alert) {
         val j = JSONObject().put("type", a.type).put("text", a.text).put("t", a.t)
         if (a.lat != null && a.lng != null) j.put("a", round(a.lat, 1e6)).put("o", round(a.lng, 1e6))
-        outbox.add("alerts/${a.t}-${a.type}", j)
+        outbox.add("alerts", j)
     }
 
     private var saved: Map<String, String> = emptyMap()
@@ -250,25 +246,22 @@ class TrackerService : Service(), LocationListener {
     // ---- sending ----
 
     private fun send() {
+        if (unpaired) return
         val now = SystemClock.elapsedRealtime()
         queued = outbox.size()
-        val dueBeat = lastBeat == 0L || now - lastBeat >= HEARTBEAT_MS
-        val dueRules = lastRules == 0L || now - lastRules >= RULES_MS
-        if (!urgent && queued == 0 && !dueBeat && !dueRules) return
+        if (!urgent && queued == 0 && lastCheckIn != 0L && now - lastCheckIn < CHECK_IN_MS) return
         if (!sending.compareAndSet(false, true)) return
         val live = liveJson()
-        val includeLive = urgent || queued > 0 || dueBeat
         urgent = false
         try {
             net.execute {
                 try {
-                    if (dueRules) fetchRules()
-                    if (includeLive) upload(live)
-                    prune()
+                    upload(live)
                     status = "Working"
-                } catch (e: CloudError) {
-                    Log.w(TAG, "Firebase: ${e.code} ${e.message}")
-                    status = e.message ?: "Firebase error"
+                } catch (e: ApiError) {
+                    Log.w(TAG, "Server: ${e.code} ${e.message}")
+                    if (e.code == 401) unpaired = true
+                    status = e.message ?: "Server error"
                 } catch (e: Exception) {
                     Log.w(TAG, "send: ${e.message}")
                     status = "No connection. Saving readings to send later."
@@ -281,14 +274,11 @@ class TrackerService : Service(), LocationListener {
         }
     }
 
-    @Volatile private var lastBeat = 0L
-
     private fun liveJson(): JSONObject {
         val j = JSONObject()
             .put("moving", engine.moving).put("since", engine.stateSince)
             .put("batt", battery).put("chg", charging)
             .put("gpsOn", locations.isProviderEnabled(LocationManager.GPS_PROVIDER))
-            .put("seen", JSONObject().put(".sv", "timestamp"))
         last?.let {
             j.put("a", round(it.lat, 1e6)).put("o", round(it.lng, 1e6)).put("acc", it.acc.toInt())
                 .put("s", round(maxOf(0f, it.speed).toDouble(), 10.0)).put("b", it.bearing.toInt()).put("t", it.t)
@@ -299,50 +289,32 @@ class TrackerService : Service(), LocationListener {
     private fun upload(live: JSONObject) {
         while (true) {
             val batch = outbox.next()
-            val values = batch?.values ?: JSONObject()
-            values.put("live", live)
-            try {
-                cloud.update("", values)
-            } catch (e: CloudError) {
-                // Firebase will never accept this batch, so don't let it block the queue forever.
+            val body = JSONObject().put("live", live)
+            if (batch != null) body.put("points", batch.points).put("alerts", batch.alerts)
+            val reply = try {
+                api.post("report", body)
+            } catch (e: ApiError) {
+                // The server will never accept this batch, so don't let it block the queue forever.
                 if (e.code == 400 && batch != null) outbox.done(batch)
                 throw e
             }
             batch?.let { outbox.done(it) }
-            lastBeat = SystemClock.elapsedRealtime()
+            lastCheckIn = SystemClock.elapsedRealtime()
             lastSent = System.currentTimeMillis()
             queued = outbox.size()
+            val raw = reply.getJSONObject("config").toString()
+            rules = parseRules(raw)
+            getSharedPreferences("tracker", MODE_PRIVATE).edit().putString("rules", raw).apply()
+            api.name = reply.optString("name", api.name)
             if (queued == 0) return
         }
-    }
-
-    private fun fetchRules() {
-        val raw = cloud.read("config")
-        lastRules = SystemClock.elapsedRealtime()
-        rules = parseRules(raw)
-        getSharedPreferences("tracker", MODE_PRIVATE).edit().putString("rules", raw).apply()
-    }
-
-    private fun prune() {
-        val now = SystemClock.elapsedRealtime()
-        if (lastPrune != 0L && now - lastPrune < 24 * 3600_000L) return
-        lastPrune = now
-        val cutoff = System.currentTimeMillis() - rules.keepDays * 24 * 3600_000L
-        val gone = JSONObject()
-        val oldest = day(cutoff)
-        cloud.read("points", "shallow=true").let { if (it.trim() == "null") null else JSONObject(it) }?.let { days ->
-            for (d in days.keys()) if (d < oldest) gone.put("points/$d", JSONObject.NULL)
-        }
-        cloud.read("alerts", "shallow=true").let { if (it.trim() == "null") null else JSONObject(it) }?.let { keys ->
-            for (k in keys.keys()) if ((k.substringBefore('-').toLongOrNull() ?: 0) < cutoff) gone.put("alerts/$k", JSONObject.NULL)
-        }
-        if (gone.length() > 0) cloud.update("", gone)
     }
 
     // ---- bits ----
 
     private fun refreshNote() {
         val text = when {
+            unpaired -> "Unpaired. Get a new code from your main phone."
             engine.moving -> "Moving"
             last == null -> "Waiting for GPS"
             else -> "Parked"
@@ -353,9 +325,6 @@ class TrackerService : Service(), LocationListener {
             .setContentText(text).setOngoing(true).build()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTE, n)
     }
-
-    private fun day(t: Long): String =
-        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(t))
 
     private fun round(v: Double, by: Double) = Math.round(v * by) / by
 }
@@ -383,7 +352,6 @@ fun parseRules(raw: String): Rules {
             speedLimitMph = j.optInt("speedLimit", d.speedLimitMph),
             lowBattery = j.optInt("lowBattery", d.lowBattery),
             powerAlert = j.optBoolean("powerAlert", d.powerAlert),
-            keepDays = j.optInt("keepDays", d.keepDays).coerceAtLeast(1),
         )
     } catch (e: Exception) {
         Log.w("LP-Tracker", "Bad settings", e)
