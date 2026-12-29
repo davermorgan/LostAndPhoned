@@ -86,6 +86,8 @@ Data lives under `users/<account id>/` as `live`, `points/<UTC day>/<time>`, `al
 - **Other drivers**: tell anyone who uses the vehicle that it's tracked.
 - **Maps** come from OpenStreetMap's public servers, which are fine for personal use but not for a widely shared app. Switch to a paid or self-hosted map source before publishing.
 
-## Licences
+## Licence
+
+[MIT](LICENSE).
 
 [Leaflet](https://leafletjs.com) 1.9.4 is bundled (BSD 2-Clause, see `assets/viewer/leaflet-LICENSE.txt`). Map data © OpenStreetMap contributors.
