@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; connect-src https:">
+<title>Lost &amp; Phoned</title>
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+<div id="aim" hidden aria-hidden="true"></div>
+<div id="banner" role="status" hidden></div>
+
+<section id="p-map" class="tag">
+  <div class="tag-top">
+    <div><h1 id="state">Connecting…</h1><p id="since"></p></div>
+    <div class="mph" id="mphBox" hidden><b id="mph">0</b><span>mph</span></div>
+  </div>
+  <p id="facts"></p>
+  <div class="row">
+    <button id="guard" class="guard" aria-pressed="false">Turn guard on</button>
+    <button id="go">Directions</button>
+    <button id="centre">Centre</button>
+  </div>
+  <p id="guardNote" class="small"></p>
+</section>
+
+<section id="p-trips" class="sheet" hidden>
+  <div class="head"><button id="prev" aria-label="Previous day">‹</button><h2 id="day"></h2><button id="next" aria-label="Next day">›</button></div>
+  <div id="trips" class="list"></div>
+</section>
+
+<section id="p-zones" class="sheet" hidden>
+  <div id="zoneList">
+    <div class="head"><h2>Zones</h2><button id="addZone" class="main">Add zone</button></div>
+    <div id="zones" class="list"></div>
+  </div>
+  <form id="zoneEdit" hidden>
+    <p class="small">Drag the map to put the cross where you want the centre.</p>
+    <label>Name<input id="zName" maxlength="40" placeholder="Home" autocomplete="off"></label>
+    <label>Size: <output id="zSize"></output><input id="zR" type="range" min="0" max="100" value="30"></label>
+    <label class="check"><input id="zExit" type="checkbox" checked>Alert me when it leaves</label>
+    <label class="check"><input id="zEnter" type="checkbox">Alert me when it arrives</label>
+    <div class="row"><button class="main" type="submit">Save zone</button><button type="button" id="zCancel">Cancel</button><button type="button" id="zDelete" class="danger">Delete</button></div>
+  </form>
+</section>
+
+<section id="p-alerts" class="sheet tall" hidden>
+  <div class="head"><h2>Alerts</h2></div>
+  <div id="alerts" class="list"></div>
+</section>
+
+<section id="p-settings" class="sheet tall" hidden>
+  <div class="head"><h2>Settings</h2></div>
+  <div class="list form">
+    <button id="bg" class="main" hidden>Let alerts arrive in the background</button>
+    <label class="check"><input id="sAuto" type="checkbox">Turn guard on every day between</label>
+    <div class="pair"><input id="sFrom" type="time" aria-label="Guard from"><span>and</span><input id="sTo" type="time" aria-label="Guard until"></div>
+    <label>Speed alert (mph)<input id="sSpeed" type="number" inputmode="numeric" min="0" max="200"></label>
+    <p class="small">0 turns it off.</p>
+    <label>Low battery alert (%)<input id="sBatt" type="number" inputmode="numeric" min="0" max="90"></label>
+    <label class="check"><input id="sPower" type="checkbox">Alert me if the tracker loses power</label>
+    <label>Alert if nothing is heard for (minutes)<input id="sOff" type="number" inputmode="numeric" min="0" max="1440"></label>
+    <p class="small">0 turns it off. The tracker checks in every 5 minutes when parked.</p>
+    <label>Keep trips for (days)<input id="sKeep" type="number" inputmode="numeric" min="1" max="730"></label>
+    <button id="save" class="main">Save settings</button>
+    <p class="small" id="who"></p>
+    <div class="row"><button id="role">Change phone's job</button><button id="out">Sign out</button></div>
+  </div>
+</section>
+
+<nav>
+  <button data-p="map" aria-current="page">Map</button>
+  <button data-p="trips">Trips</button>
+  <button data-p="zones">Zones</button>
+  <button data-p="alerts">Alerts</button>
+  <button data-p="settings">Settings</button>
+</nav>
+<script src="leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

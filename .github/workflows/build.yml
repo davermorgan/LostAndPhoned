@@ -1,0 +1,51 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      LP_KEYSTORE_PASSWORD: ${{ secrets.LP_KEYSTORE_PASSWORD }}
+      KEYSTORE_B64: ${{ secrets.LP_KEYSTORE_B64 }}
+      FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+      FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lp.keystore"
+            echo "LP_KEYSTORE=$RUNNER_TEMP/lp.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key set, so this build won't install over an earlier one. See README."
+          fi
+
+      - name: Firebase details
+        if: env.FIREBASE_API_KEY != ''
+        run: |
+          jq -n '{apiKey: env.FIREBASE_API_KEY, databaseUrl: env.FIREBASE_DATABASE_URL}' > app/src/main/assets/firebase.json
+
+      - name: Test and build
+        run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk lostandphoned.apk
+          gh release create "build-${{ github.run_number }}" lostandphoned.apk \
+            --title "Build ${{ github.run_number }}" --target "$GITHUB_SHA" \
+            --notes "$(git log -1 --pretty=%s)"
