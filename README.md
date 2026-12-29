@@ -22,12 +22,16 @@ Works on Android 5 and later. Data goes to a Firebase project that you own.
 
 1. At <https://console.firebase.google.com>, create a project. Analytics isn't needed.
 2. **Authentication > Sign-in method**: turn on **Email/Password**.
-3. **Realtime Database > Create database**: pick a location near you and start in **locked mode**.
-4. On the database's **Rules** tab, paste in [`firebase/database.rules.json`](firebase/database.rules.json) and publish.
+3. **Authentication > Users > Add user**: make one account for yourself, with a strong password. Both phones use it.
+4. **Authentication > Settings > User actions**: untick **Enable create (sign-up)**, so nobody else can make an account.
+5. **Realtime Database > Create database**: pick a location near you and start in **locked mode**.
+6. On the database's **Rules** tab, paste in [`firebase/database.rules.json`](firebase/database.rules.json) and publish.
    Each account can then only see its own data.
-5. Note two values:
+7. Note two values:
    - the **database address** at the top of the Data tab (`https://...`)
    - the **Web API key** in Project settings. If it isn't shown, add a Web app to the project and copy `apiKey` from its settings.
+
+These two values only say which project to talk to. They end up inside every copy of the app, so they aren't what protects your data: the password, the rules and step 4 do that.
 
 ### 2. GitHub secrets (once)
 
@@ -37,18 +41,17 @@ In the repo, open **Settings > Secrets and variables > Actions** and add:
 | --- | --- |
 | `LP_KEYSTORE_B64` | Signing key, base64 encoded |
 | `LP_KEYSTORE_PASSWORD` | Its password |
-| `FIREBASE_API_KEY` | Web API key (optional) |
-| `FIREBASE_DATABASE_URL` | Database address (optional) |
+| `FIREBASE_API_KEY` | Web API key |
+| `FIREBASE_DATABASE_URL` | Database address |
 
-Without the last two, the app asks for them when you sign in.
+Builds are only published once the signing key is set. Without the Firebase values, the app asks for them when you first sign in. That also lets anyone use their own project: tap **Change Firebase project** on the sign-in screen.
 
 ### 3. Install
 
-Every push to `main` builds an APK and attaches it to a new entry under **Releases**. Install the same APK on both phones.
+After adding the secrets, run **Actions > Build APK > Run workflow**. Every push to `main` also builds an APK and attaches it to a new entry under **Releases**. Install the same APK on both phones.
 
-1. **Your phone**: create an account, then choose **It's my own phone**. Allow notifications, and in Settings tap **Let alerts arrive in the background**.
+1. **Your phone**: sign in with your email and password, then choose **It's my own phone**. Allow notifications, and in Settings tap **Let alerts arrive in the background**.
 2. **Old phone**: sign in with the same account, choose **It stays in the vehicle**, then **Start tracking**. Clear any orange **Fix** buttons.
-3. Once both phones are signed in, you can stop anyone else making accounts: **Authentication > Settings > User actions**, and untick **Enable create (sign-up)**.
 
 ## Signing
 

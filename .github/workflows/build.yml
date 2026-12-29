@@ -30,7 +30,7 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/lp.keystore"
             echo "LP_KEYSTORE=$RUNNER_TEMP/lp.keystore" >> "$GITHUB_ENV"
           else
-            echo "::warning::No signing key set, so this build won't install over an earlier one. See README."
+            echo "::warning::No signing key set, so this build is a test only and won't be published. See README."
           fi
 
       - name: Firebase details
@@ -42,6 +42,7 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest assembleRelease
 
       - name: Publish
+        if: env.LP_KEYSTORE != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
