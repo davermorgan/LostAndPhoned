@@ -28,9 +28,10 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
-/** Sign-in, choosing what this phone is for, and the tracker's status screen. */
+/** Joining a garage, and the tracker's status screen. */
 class MainActivity : Activity() {
 
     private val ink = 0xFF1D2433.toInt()
@@ -38,7 +39,7 @@ class MainActivity : Activity() {
     private val red = 0xFFC4202E.toInt()
     private val green = 0xFF1F7A4D.toInt()
 
-    private val cloud by lazy { Cloud.get(this) }
+    private val api by lazy { Api.get(this) }
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var column: LinearLayout
     private var refresh: Runnable? = null
@@ -68,7 +69,7 @@ class MainActivity : Activity() {
     private fun show() {
         refresh?.let { ui.removeCallbacks(it) }
         refresh = null
-        if (cloud.signedIn && Role.get(this) == Role.VIEWER) {
+        if (api.role == Api.VIEWER && api.recovery.isEmpty()) {
             startActivity(Intent(this, ViewerActivity::class.java))
             finish()
             return
@@ -76,114 +77,161 @@ class MainActivity : Activity() {
         column.removeAllViews()
         title("Lost & Phoned")
         when {
-            !cloud.signedIn -> signInScreen()
-            Role.get(this) == Role.TRACKER -> trackerScreen()
-            else -> roleScreen()
+            api.recovery.isNotEmpty() -> recoveryScreen()
+            api.role == Api.TRACKER -> trackerScreen()
+            else -> joinScreen()
         }
     }
 
-    // ---- sign in ----
+    // ---- joining ----
 
-    private fun signInScreen() {
-        text("Turn your old phone into a car tracker. Use the same account on both phones.")
-        val needProject = cloud.apiKey.isEmpty() || cloud.db.isEmpty()
-        val key = field("Firebase API key", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, cloud.apiKey)
-        val db = field("Database address (https://…)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, cloud.db)
-        val email = field("Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, "")
-        val pass = field("Password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, "")
-        if (!needProject) {
-            key.visibility = View.GONE
-            db.visibility = View.GONE
-        }
+    private val plain = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+    private val words = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+
+    private fun clear() {
+        column.removeAllViews()
+        title("Lost & Phoned")
+    }
+
+    private fun serverField(): EditText = field("Server address (https://…)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, api.server)
+        .apply { if (api.server.isNotEmpty()) visibility = View.GONE }
+
+    /** The code decides whether this phone becomes a tracker or a main phone. */
+    private fun joinScreen() {
+        text("Enter the code from a phone that's already in the garage.")
+        val code = field("Code", plain or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS, "").apply { textSize = 24f }
+        val name = field("Your name", words, "").apply { visibility = View.GONE }
+        val server = serverField()
         val message = text("").apply { setTextColor(red) }
-
-        fun go(create: Boolean) {
-            val k = key.text.toString().trim()
-            val d = db.text.toString().trim()
-            val e = email.text.toString().trim()
-            val p = pass.text.toString()
-            message.text = when {
-                k.isEmpty() -> "Enter the Firebase API key."
-                !d.startsWith("https://") -> "The database address should start with https://"
-                e.isEmpty() || p.isEmpty() -> "Enter an email and password."
-                else -> ""
-            }
-            if (message.text.isNotEmpty()) return
-            if (needProject || key.visibility == View.VISIBLE) cloud.setProject(k, d)
-            message.text = "Connecting…"
-            thread {
-                val problem = try {
-                    cloud.signIn(e, p, create)
-                    cloud.read("live/seen") // proves the address and access rules work
-                    null
-                } catch (x: CloudError) {
-                    if (cloud.signedIn) {
-                        cloud.signOut()
-                        "Signed in, but the database refused: ${x.message}. Check its address and rules."
-                    } else x.message
-                } catch (x: Exception) {
-                    cloud.signOut()
-                    x.message ?: "Something went wrong."
+        button("Join", red) {
+            if (code.text.isBlank()) message.text = "Enter a code."
+            else ask(server, message, "join", JSONObject().put("code", code.text.toString()).put("person", name.text.toString())) { r ->
+                if (r.optBoolean("needName")) {
+                    name.visibility = View.VISIBLE
+                    name.requestFocus()
+                    message.text = "Add your name, so the garage knows who you are."
+                } else {
+                    api.joined(r, "")
+                    show()
                 }
-                runOnUiThread { if (problem == null) show() else message.text = problem }
             }
         }
-        button("Sign in", red) { go(false) }
-        button("Create account", ink) { go(true) }
-        if (!needProject) link("Change Firebase project") {
-            key.visibility = View.VISIBLE
-            db.visibility = View.VISIBLE
+        link("Start a new garage") { startScreen() }
+        link("I have a recovery code") { recoverScreen() }
+        if (api.server.isNotEmpty()) link("Change server") { server.visibility = View.VISIBLE }
+    }
+
+    private fun startScreen() {
+        clear()
+        text("Do this on your own phone, not the one that stays in a vehicle.")
+        val garage = field("Garage name, like Home", words, "")
+        val name = field("Your name", words, "")
+        val setup = field("Setup code from your server", plain or InputType.TYPE_TEXT_VARIATION_PASSWORD, "")
+        val server = serverField()
+        val message = text("").apply { setTextColor(red) }
+        button("Start garage", red) {
+            if (garage.text.isBlank() || name.text.isBlank() || setup.text.isBlank()) message.text = "Fill in every box."
+            else ask(server, message, "garages", JSONObject().put("name", garage.text.toString())
+                .put("person", name.text.toString()).put("setup", setup.text.toString())) { r ->
+                api.joined(r, garage.text.toString().trim())
+                show()
+            }
+        }
+        link("Back") { show() }
+    }
+
+    /** [lostCode] uses the server's setup code instead, for someone with no recovery code. */
+    private fun recoverScreen(lostCode: Boolean = false) {
+        clear()
+        text("This makes this phone the owner's phone. The owner's old phone is removed, and your vehicles and trips are kept.")
+        val first = if (lostCode) field("Garage name", words, "")
+        else field("Recovery code", plain or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS, "")
+        val setup = field("Setup code from your server", plain or InputType.TYPE_TEXT_VARIATION_PASSWORD, "")
+        if (!lostCode) setup.visibility = View.GONE
+        val name = field("Your name", words, "")
+        val server = serverField()
+        val message = text("").apply { setTextColor(red) }
+        button("Recover garage", red) {
+            if (first.text.isBlank() || name.text.isBlank() || (lostCode && setup.text.isBlank())) message.text = "Fill in every box."
+            else {
+                val body = JSONObject().put("person", name.text.toString())
+                if (lostCode) body.put("name", first.text.toString()).put("setup", setup.text.toString())
+                else body.put("code", first.text.toString())
+                ask(server, message, "recover", body) { r ->
+                    api.joined(r, "")
+                    show()
+                }
+            }
+        }
+        if (!lostCode) link("I've lost my recovery code") { recoverScreen(true) }
+        else text("You can set a new setup code from your Cloudflare account.")
+        link("Back") { show() }
+    }
+
+    private fun recoveryScreen() {
+        text("Save your recovery code").apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(ink) }
+        text("If you lose this phone, this is how you get your garage back. Keep it somewhere that isn't this phone, like a password manager or on paper. It won't be shown again.")
+        text(api.recovery).apply {
+            textSize = 22f
+            typeface = Typeface.MONOSPACE
+            setTextColor(ink)
+            setTextIsSelectable(true)
+        }
+        button("Send it somewhere safe", red) { shareText(this, "Lost & Phoned recovery code for ${api.name}: ${api.recovery}") }
+        button("I've saved it", ink) {
+            confirm("Saved somewhere safe?", "You can make a new recovery code later, but only from this phone.") {
+                api.recovery = ""
+                show()
+            }
         }
     }
 
-    // ---- role ----
-
-    private fun roleScreen() {
-        text("What is this phone for?")
-        button("It stays in the vehicle", red) {
-            Role.set(this, Role.TRACKER)
-            show()
+    private fun ask(server: EditText, message: TextView, path: String, body: JSONObject, done: (JSONObject) -> Unit) {
+        val address = server.text.toString().trim()
+        if (!address.startsWith("https://")) {
+            message.text = "The server address should start with https://"
+            server.visibility = View.VISIBLE
+            return
         }
-        button("It's my own phone", ink) {
-            Role.set(this, Role.VIEWER)
-            show()
+        if (address != api.server) api.server = address
+        message.text = "Connecting…"
+        thread {
+            val result = try {
+                api.post(path, body)
+            } catch (e: Exception) {
+                runOnUiThread { message.text = e.message ?: "Something went wrong." }
+                return@thread
+            }
+            runOnUiThread {
+                message.text = ""
+                if (!isFinishing) done(result)
+            }
         }
-        link("Sign out") { signOut() }
-    }
-
-    private fun signOut() {
-        stopService(Intent(this, TrackerService::class.java))
-        Role.setTracking(this, false)
-        Role.set(this, Role.NONE)
-        cloud.signOut()
-        show()
     }
 
     // ---- tracker ----
 
     private fun trackerScreen() {
-        val on = Role.trackingOn(this)
+        val on = api.tracking
+        text(api.name).apply { textSize = 20f; setTextColor(ink) }
         val head = text("").apply { textSize = 24f; typeface = Typeface.DEFAULT_BOLD }
         val detail = text("")
         val todo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(todo)
         button(if (on) "Stop tracking" else "Start tracking", if (on) ink else red) {
             if (on) confirm("Stop tracking?", "You won't get any alerts until it's started again.") {
-                Role.setTracking(this, false)
+                api.tracking = false
                 stopService(Intent(this, TrackerService::class.java))
                 show()
             } else startTracking()
         }
-        text("Signed in as ${cloud.email}")
-        link("Change what this phone is for") {
-            confirm("Change this phone's job?", "Tracking will stop.") {
-                Role.setTracking(this, false)
+        link("Unpair this phone") {
+            confirm("Unpair this phone?", "Tracking stops, and you'll need a new code to pair it again. Trips already sent are kept.") {
                 stopService(Intent(this, TrackerService::class.java))
-                Role.set(this, Role.NONE)
+                api.leave()
                 show()
             }
         }
-        link("Sign out") { confirm("Sign out?", "Tracking will stop.") { signOut() } }
 
         var shown: List<String>? = null
         refresh = object : Runnable {
@@ -215,7 +263,7 @@ class MainActivity : Activity() {
             askLocation()
             return
         }
-        Role.setTracking(this, true)
+        api.tracking = true
         startServiceCompat(this, Intent(this, TrackerService::class.java))
         show()
     }
@@ -325,6 +373,10 @@ class MainActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}
+
+fun shareText(c: Context, text: String) {
+    c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
 }
 
 fun ignoringBattery(c: Context): Boolean = Build.VERSION.SDK_INT < 23 ||

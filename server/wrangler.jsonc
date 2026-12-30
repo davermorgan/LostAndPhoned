@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lostandphoned",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  // Position data stays out of request logs.
+  "observability": { "enabled": false },
+  "durable_objects": {
+    "bindings": [
+      { "name": "GARAGE", "class_name": "Garage" },
+      { "name": "CODES", "class_name": "Codes" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Garage", "Codes"] }]
+}

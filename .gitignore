@@ -6,3 +6,6 @@ local.properties
 *.jks
 *.keystore
 *.b64
+node_modules/
+.wrangler/
+.dev.vars

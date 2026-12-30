@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         // Effectively permanent once published: changing it makes a different app.
-        applicationId = "io.github.davermorgan.lostandphoned"
+        applicationId = "app.lostandphoned"
         minSdk = 21
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()

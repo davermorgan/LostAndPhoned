@@ -36,7 +36,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #2f6fde;outline-offse
 .item[aria-current=true] b{color:var(--red)}
 .empty{padding:8px 0 16px;color:var(--soft)}
 form,.form{padding:14px 16px 16px}
-form>*,.form>*{margin-bottom:12px}form{overflow-y:auto}
+form>*,.form>*{margin-bottom:12px}form{overflow-y:auto}.add>*{margin-bottom:0}
 label{display:block;font-weight:500}
 label input:not([type=checkbox]){display:block;width:100%;margin-top:4px}
 input[type=number],input[type=time],input:not([type]){min-height:48px;padding:0 12px;border:1.5px solid #8a8f9b;border-radius:8px;background:#fff}
@@ -50,3 +50,21 @@ nav button[aria-current]{color:#fff;box-shadow:inset 0 4px var(--red)}
 .car.parked{background:var(--ink)}
 .leaflet-container{font:inherit}.leaflet-control-attribution{font-size:11px}
 button:disabled{opacity:.4}
+h3{font-size:17px;margin:22px 0 8px;padding-top:14px;border-top:1px solid var(--line)}
+#pick{position:absolute;top:8px;left:0;right:0;z-index:12;display:flex;gap:8px;overflow-x:auto;padding:2px 10px;scrollbar-width:none}
+#pick button{flex:none;min-height:44px;background:#fff;border-color:#fff;box-shadow:0 1px 6px #1d243340}
+#pick button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.picking .leaflet-top{top:54px}
+.picking .sheet.tall#p-alerts{padding-top:54px}
+.picking #banner{top:60px}
+.name{background:var(--ink);color:#fff;border:0;border-radius:6px;padding:2px 8px;font-weight:500;box-shadow:0 1px 5px #0005}
+.name:before{display:none}
+.car.quiet{background:#8a8f9b}
+.add{display:flex;gap:8px;padding:0}.add input{flex:1;min-width:0}.add button{flex:none}
+input[type=password]{min-height:48px;padding:0 12px;border:1.5px solid #8a8f9b;border-radius:8px;background:#fff}
+.code{font:700 38px/1.2 "sans-serif-condensed","Roboto Condensed",monospace;letter-spacing:.06em;text-align:center;background:#efdcae;border-radius:14px;padding:26px 8px;user-select:all;-webkit-user-select:all}
+.person{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px;border-top:1px solid var(--line)}
+.form>button{width:100%}
+#garageMain>div:empty{display:none}
+#garageMain>*{flex:none}
+.add{overflow:visible}
