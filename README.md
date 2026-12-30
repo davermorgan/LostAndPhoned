@@ -53,7 +53,7 @@ Then run **Actions > Deploy server > Run workflow**. The end of its log shows th
 
 On the **Variables** tab, add `LP_SERVER_URL` with that address, so nobody has to type it into the app. Then run **Actions > Build APK**. The app appears under **Releases**.
 
-To use your own domain instead, add a variable `LP_DOMAIN`, such as `garage.example.com`, before deploying. The domain has to be on the same Cloudflare account, and the token needs access to it.
+To use your own domain instead, add a variable `LP_DOMAIN`, such as `garage.lostandphoned.app`, before deploying. The domain has to be on the same Cloudflare account, and the token needs access to it.
 
 ### 3. Phones
 
